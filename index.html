@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hexapod — A Cooperative Bug Colony Board Game</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --soil: #1a1208;
+      --bark: #2c1f0e;
+      --amber: #c8860a;
+      --amber-light: #f0a832;
+      --moss: #3d5a2e;
+      --moss-light: #5a7f43;
+      --cream: #f5e9d0;
+      --cream-dim: #d4c4a0;
+      --rust: #8b3a1a;
+      --rust-light: #c0522a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      background-color: var(--soil);
+      color: var(--cream);
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    .font-display { font-family: 'Bebas Neue', sans-serif; }
+    .font-serif { font-family: 'DM Serif Display', serif; }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.06'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.4;
+    }
+
+    /* Hex decorative element */
+    .hex-bg {
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    }
+
+    /* Gradient mesh background */
+    .mesh-bg {
+      background:
+        radial-gradient(ellipse at 20% 20%, rgba(200, 134, 10, 0.18) 0%, transparent 55%),
+        radial-gradient(ellipse at 80% 70%, rgba(61, 90, 46, 0.22) 0%, transparent 55%),
+        radial-gradient(ellipse at 60% 10%, rgba(139, 58, 26, 0.12) 0%, transparent 45%),
+        var(--soil);
+    }
+
+    .bark-texture {
+      background-color: var(--bark);
+      background-image: repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 2px,
+        rgba(255,255,255,0.01) 2px,
+        rgba(255,255,255,0.01) 4px
+      );
+    }
+
+    /* Animated hexagon */
+    @keyframes float {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-18px) rotate(3deg); }
+    }
+    @keyframes float2 {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-12px) rotate(-2deg); }
+    }
+    @keyframes float3 {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-22px) rotate(4deg); }
+    }
+    .float-1 { animation: float 7s ease-in-out infinite; }
+    .float-2 { animation: float2 9s ease-in-out infinite; }
+    .float-3 { animation: float3 6s ease-in-out infinite; }
+
+    @keyframes crawl {
+      0% { transform: translateX(-30px) scaleX(1); opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { transform: translateX(calc(100vw + 30px)) scaleX(1); opacity: 0; }
+    }
+    .bug-crawl {
+      animation: crawl 28s linear infinite;
+    }
+
+    .species-card {
+      background: linear-gradient(135deg, rgba(44, 31, 14, 0.9), rgba(26, 18, 8, 0.95));
+      border-left: 3px solid;
+      backdrop-filter: blur(8px);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    .species-card:hover {
+      transform: translateY(-6px) skewX(-1deg);
+    }
+
+    .species-card.weaver { border-color: var(--amber); }
+    .species-card.stalker { border-color: var(--moss-light); }
+    .species-card.herald { border-color: var(--rust-light); }
+
+    .glow-amber { box-shadow: 0 0 40px rgba(200, 134, 10, 0.25); }
+    .glow-moss { box-shadow: 0 0 40px rgba(90, 127, 67, 0.25); }
+    .glow-rust { box-shadow: 0 0 40px rgba(192, 82, 42, 0.25); }
+
+    .divider-organic {
+      width: 100%;
+      height: 80px;
+      background: var(--soil);
+      clip-path: ellipse(60% 100% at 50% 100%);
+    }
+
+    .nav-link {
+      position: relative;
+      font-size: 0.8rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--cream-dim);
+      transition: color 0.2s;
+    }
+    .nav-link::after {
+      content: '';
+      position: absolute;
+      left: 0; bottom: -2px;
+      width: 0; height: 1px;
+      background: var(--amber-light);
+      transition: width 0.3s;
+    }
+    .nav-link:hover { color: var(--cream); }
+    .nav-link:hover::after { width: 100%; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--amber), var(--amber-light));
+      color: var(--soil);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: 0.85rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(200, 134, 10, 0.4);
+    }
+
+    .btn-outline {
+      border: 1px solid rgba(245, 233, 208, 0.3);
+      color: var(--cream);
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      transition: all 0.2s;
+    }
+    .btn-outline:hover {
+      border-color: var(--amber);
+      color: var(--amber-light);
+    }
+
+    .feature-icon-wrap {
+      width: 52px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(200, 134, 10, 0.12);
+      border-radius: 12px;
+      transition: background 0.2s;
+    }
+
+    .pricing-card {
+      background: linear-gradient(160deg, var(--bark), rgba(26, 18, 8, 0.98));
+      transition: transform 0.3s;
+    }
+    .pricing-card:hover { transform: translateY(-8px); }
+    .pricing-card.featured {
+      background: linear-gradient(160deg, rgba(200, 134, 10, 0.15), rgba(44, 31, 14, 0.98));
+      border: 1px solid rgba(200, 134, 10, 0.4);
+    }
+
+    .testimonial-quote {
+      font-family: 'DM Serif Display', serif;
+      font-style: italic;
+      font-size: 1.3rem;
+      line-height: 1.6;
+    }
+
+    .progress-bar-fill {
+      background: linear-gradient(90deg, var(--amber), var(--amber-light));
+      height: 6px;
+      border-radius: 3px;
+      transition: width 1.5s ease;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--soil); }
+    ::-webkit-scrollbar-thumb { background: var(--amber); border-radius: 3px; }
+
+    .section-label {
+      font-family: 'Inter', sans-serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+
+    .hero-title-line {
+      display: block;
+      line-height: 0.9;
+    }
+
+    .hexagon-tile {
+      width: 100px;
+      height: 100px;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .underline-amber {
+      text-decoration: underline;
+      text-decoration-color: var(--amber);
+      text-underline-offset: 6px;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(30px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in {
+      opacity: 0;
+      animation: fadeInUp 0.7s ease forwards;
+    }
+
+    .big-number {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(5rem, 15vw, 12rem);
+      line-height: 1;
+      color: transparent;
+      -webkit-text-stroke: 1px rgba(200, 134, 10, 0.2);
+    }
+
+    .sticky-nav {
+      backdrop-filter: blur(16px);
+      background: rgba(26, 18, 8, 0.88);
+      border-bottom: 1px solid rgba(200, 134, 10, 0.1);
+    }
+  </style>
+</head>
+<body class="mesh-bg">
+
+  <!-- Crawling bug decoration -->
+  <div class="fixed bottom-8 left-0 z-50 pointer-events-none">
+    <i class="bi bi-bug bug-crawl text-amber-600 opacity-30" style="font-size:1.4rem;"></i>
+  </div>
+
+  <!-- ===================== NAVBAR ===================== -->
+  <nav class="sticky top-0 z-50 sticky-nav">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="hexagon-tile w-8 h-8" style="background: linear-gradient(135deg, var(--amber), var(--amber-light)); clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);">
+          <i class="bi bi-hexagon-fill text-xs" style="color: var(--soil);"></i>
+        </div>
+        <span class="font-display text-2xl tracking-widest" style="color: var(--amber-light);">HEXAPOD</span>
+      </div>
+      <div class="hidden md:flex items-center gap-8">
+        <a href="#species" class="nav-link">Species</a>
+        <a href="#how-it-works" class="nav-link">Gameplay</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#editions" class="nav-link">Editions</a>
+        <a href="#kickstarter" class="nav-link">Kickstarter</a>
+      </div>
+      <a href="#kickstarter" class="btn-primary px-5 py-2.5 rounded-sm hidden md:inline-block">
+        Back the Campaign
+      </a>
+      <button id="mobile-menu-btn" class="md:hidden text-2xl" style="color: var(--cream);">
+        <i class="bi bi-list"></i>
+      </button>
+    </div>
+    <!-- Mobile Menu -->
+    <div id="mobile-menu" class="hidden md:hidden px-6 pb-4 space-y-3">
+      <a href="#species" class="block nav-link py-2">Species</a>
+      <a href="#how-it-works" class="block nav-link py-2">Gameplay</a>
+      <a href="#features" class="block nav-link py-2">Features</a>
+      <a href="#editions" class="block nav-link py-2">Editions</a>
+      <a href="#kickstarter" class="block nav-link py-2">Kickstarter</a>
+      <a href="#kickstarter" class="btn-primary px-5 py-2.5 rounded-sm inline-block mt-2">Back the Campaign</a>
+    </div>
+  </nav>
+
+  <!-- ===================== HERO ===================== -->
+  <section class="relative min-h-screen flex flex-col justify-center overflow-hidden px-6 pt-16">
+
+    <!-- Background decorative hexagons -->
+    <div class="absolute right-0 top-0 w-96 h-96 opacity-5 float-1" style="pointer-events:none;">
+      <svg viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="200,10 380,110 380,290 200,390 20,290 20,110" stroke="#c8860a" stroke-width="1" fill="rgba(200,134,10,0.05)"/>
+        <polygon points="200,40 350,125 350,275 200,360 50,275 50,125" stroke="#c8860a" stroke-width="0.5" fill="none"/>
+        <polygon points="200,70 320,140 320,260 200,330 80,260 80,140" stroke="#c8860a" stroke-width="0.5" fill="none"/>
+      </svg>
+    </div>
+    <div class="absolute left-10 bottom-20 w-64 h-64 opacity-5 float-2" style="pointer-events:none;">
+      <svg viewBox="0 0 300 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="150,10 280,80 280,220 150,290 20,220 20,80" stroke="#5a7f43" stroke-width="1" fill="rgba(90,127,67,0.08)"/>
+      </svg>
+    </div>
+
+    <!-- Big decorative number -->
+    <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none z-0 hidden lg:block">
+      <span class="big-number">III</span>
+    </div>
+
+    <div class="max-w-7xl mx-auto w-full relative z-10">
+      <div class="grid lg:grid-cols-2 gap-16 items-center">
+
+        <!-- Left: Text -->
+        <div class="animate-in" style="animation-delay:0.1s;">
+          <p class="section-label mb-6 flex items-center gap-2">
+            <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+            A Cooperative Board Game for 3 Players
+          </p>
+
+          <h1 class="font-display leading-none mb-8" style="font-size: clamp(4rem, 10vw, 8rem);">
+            <span class="hero-title-line" style="color: var(--cream);">THREE</span>
+            <span class="hero-title-line" style="color: var(--amber-light);">COLONIES.</span>
+            <span class="hero-title-line" style="color: var(--cream);">ONE</span>
+            <span class="hero-title-line" style="color: var(--moss-light);">SURVIVAL.</span>
+          </h1>
+
+          <p class="font-serif text-xl leading-relaxed mb-10" style="color: var(--cream-dim); max-width: 480px;">
+            You arrive <em>alone</em>, with nothing. So do they. But the only way any colony survives is if all three species shed their isolation — and share <em>everything</em>.
+          </p>
+
+          <div class="flex flex-wrap gap-4">
+            <a href="#kickstarter" class="btn-primary px-8 py-4 rounded-sm flex items-center gap-2">
+              <i class="bi bi-rocket-takeoff-fill"></i>
+              Back on Kickstarter
+            </a>
+            <a href="#how-it-works" class="btn-outline px-8 py-4 rounded-sm flex items-center gap-2">
+              <i class="bi bi-play-circle"></i>
+              See How It Plays
+            </a>
+          </div>
+
+          <!-- Stats strip -->
+          <div class="flex flex-wrap gap-8 mt-14 pt-8" style="border-top: 1px solid rgba(200,134,10,0.15);">
+            <div>
+              <p class="font-display text-3xl" style="color: var(--amber-light);">3</p>
+              <p class="text-xs tracking-widest uppercase" style="color: var(--cream-dim);">Unique Species</p>
+            </div>
+            <div>
+              <p class="font-display text-3xl" style="color: var(--amber-light);">60–90</p>
+              <p class="text-xs tracking-widest uppercase" style="color: var(--cream-dim);">Minutes Per Game</p>
+            </div>
+            <div>
+              <p class="font-display text-3xl" style="color: var(--amber-light);">Ages 14+</p>
+              <p class="text-xs tracking-widest uppercase" style="color: var(--cream-dim);">Recommended</p>
+            </div>
+            <div>
+              <p class="font-display text-3xl" style="color: var(--amber-light);">100%</p>
+              <p class="text-xs tracking-widest uppercase" style="color: var(--cream-dim);">Co-op, No Traitors</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Hexagonal Visual Composition -->
+        <div class="relative flex items-center justify-center h-[500px] animate-in" style="animation-delay:0.4s;">
+          <!-- Central game board mockup -->
+          <div class="relative z-10">
+            <!-- Large center hex -->
+            <div class="hex-bg w-72 h-72 flex items-center justify-center mx-auto float-1" style="background: linear-gradient(135deg, rgba(44,31,14,0.95), rgba(26,18,8,0.98)); border: 1px solid rgba(200,134,10,0.2);">
+              <div class="text-center">
+                <div class="hex-bg w-20 h-20 mx-auto mb-4 flex items-center justify-center" style="background: linear-gradient(135deg, var(--amber), var(--amber-light));">
+                  <i class="bi bi-hexagon-fill text-3xl" style="color: var(--soil);"></i>
+                </div>
+                <p class="font-display text-3xl tracking-widest" style="color: var(--amber-light);">HEXAPOD</p>
+                <p class="text-xs tracking-widest mt-1" style="color: var(--cream-dim);">THE BOARD GAME</p>
+              </div>
+            </div>
+
+            <!-- Orbiting species hexes -->
+            <div class="absolute float-2" style="top: -30px; left: -60px;">
+              <div class="hex-bg w-24 h-24 flex flex-col items-center justify-center glow-amber" style="background: linear-gradient(135deg, rgba(200,134,10,0.25), rgba(44,31,14,0.9));">
+                <i class="bi bi-bug-fill text-2xl" style="color: var(--amber-light);"></i>
+                <span class="text-xs mt-1 font-semibold tracking-wider" style="color: var(--amber-light);">WEAVER</span>
+              </div>
+            </div>
+
+            <div class="absolute float-3" style="top: -30px; right: -60px;">
+              <div class="hex-bg w-24 h-24 flex flex-col items-center justify-center glow-moss" style="background: linear-gradient(135deg, rgba(61,90,46,0.3), rgba(44,31,14,0.9));">
+                <i class="bi bi-binoculars-fill text-2xl" style="color: var(--moss-light);"></i>
+                <span class="text-xs mt-1 font-semibold tracking-wider" style="color: var(--moss-light);">STALKER</span>
+              </div>
+            </div>
+
+            <div class="absolute float-1" style="bottom: -30px; left: 50%; transform: translateX(-50%);">
+              <div class="hex-bg w-24 h-24 flex flex-col items-center justify-center glow-rust" style="background: linear-gradient(135deg, rgba(139,58,26,0.3), rgba(44,31,14,0.9));">
+                <i class="bi bi-megaphone-fill text-2xl" style="color: var(--rust-light);"></i>
+                <span class="text-xs mt-1 font-semibold tracking-wider" style="color: var(--rust-light);">HERALD</span>
+              </div>
+            </div>
+
+            <!-- Connector lines (SVG) -->
+            <svg class="absolute inset-0 w-full h-full pointer-events-none" style="overflow:visible;">
+              <line x1="50%" y1="50%" x2="20%" y2="10%" stroke="rgba(200,134,10,0.2)" stroke-width="1" stroke-dasharray="4 4"/>
+              <line x1="50%" y1="50%" x2="80%" y2="10%" stroke="rgba(90,127,67,0.2)" stroke-width="1" stroke-dasharray="4 4"/>
+              <line x1="50%" y1="50%" x2="50%" y2="95%" stroke="rgba(192,82,42,0.2)" stroke-width="1" stroke-dasharray="4 4"/>
+            </svg>
+          </div>
+
+          <!-- Background ambient circles -->
+          <div class="absolute inset-0 pointer-events-none">
+            <div class="absolute rounded-full opacity-10 float-2" style="width:300px;height:300px;background:radial-gradient(circle, var(--amber) 0%, transparent 70%);top:50%;left:50%;transform:translate(-50%,-50%);"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scroll indicator -->
+    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-40">
+      <span class="text-xs tracking-widest uppercase" style="color: var(--cream-dim);">Explore</span>
+      <i class="bi bi-chevron-double-down animate-bounce" style="color: var(--amber);"></i>
+    </div>
+  </section>
+
+  <!-- ===================== LORE BAND ===================== -->
+  <section class="py-6 overflow-hidden" style="background: linear-gradient(90deg, var(--amber), var(--amber-light));">
+    <div class="flex gap-16 items-center" style="animation: marquee 20s linear infinite; white-space:nowrap; width: max-content;">
+      <span class="font-display text-xl tracking-widest" style="color: var(--soil);">WEAVE THE WEB &nbsp;✦&nbsp; STALK THE SHADOWS &nbsp;✦&nbsp; HERALD THE SWARM &nbsp;✦&nbsp; UNITE THE COLONIES &nbsp;✦&nbsp; WIN TOGETHER &nbsp;✦&nbsp; WEAVE THE WEB &nbsp;✦&nbsp; STALK THE SHADOWS &nbsp;✦&nbsp; HERALD THE SWARM &nbsp;✦&nbsp; UNITE THE COLONIES &nbsp;✦&nbsp; WIN TOGETHER &nbsp;✦&nbsp; WEAVE THE WEB &nbsp;✦&nbsp; STALK THE SHADOWS &nbsp;✦&nbsp; HERALD THE SWARM &nbsp;✦&nbsp;</span>
+    </div>
+    <style>
+      @keyframes marquee {
+        from { transform: translateX(0); }
+        to { transform: translateX(-50%); }
+      }
+    </style>
+  </section>
+
+  <!-- ===================== SPECIES SECTION ===================== -->
+  <section id="species" class="py-28 px-6">
+    <div class="max-w-7xl mx-auto">
+      <div class="grid lg:grid-cols-3 gap-2 mb-4">
+        <div>
+          <p class="section-label mb-4 flex items-center gap-2">
+            <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+            The Three Species
+          </p>
+          <h2 class="font-display leading-none" style="font-size: clamp(3rem, 7vw, 5.5rem); color: var(--cream);">CHOOSE<br/><span style="color: var(--amber-light);">YOUR</span><br/>COLONY</h2>
+        </div>
+        <div class="lg:col-span-2 flex items-end pb-2">
+          <p class="font-serif text-lg leading-relaxed" style="color: var(--cream-dim); max-width: 520px;">
+            Three species. Three playstyles. Zero chance of winning alone. Each colony begins in total isolation — different abilities, different weaknesses, the same desperate need to find the others.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-3 gap-6 mt-16">
+
+        <!-- Weaver -->
+        <div class="species-card weaver p-8 rounded-sm relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-32 h-32 opacity-5">
+            <svg viewBox="0 0 100 100" fill="none"><polygon points="50,5 95,27.5 95,72.5 50,95 5,72.5 5,27.5" fill="#c8860a"/></svg>
+          </div>
+          <div class="hex-bg w-16 h-16 mb-6 flex items-center justify-center" style="background: linear-gradient(135deg, var(--amber), var(--amber-light));">
+            <i class="bi bi-bug-fill text-2xl" style="color: var(--soil);"></i>
+          </div>
+          <div class="section-label mb-2">Species I</div>
+          <h3 class="font-display text-4xl mb-1" style="color: var(--amber-light);">THE WEAVER</h3>
+          <p class="text-xs tracking-widest mb-6 uppercase" style="color: var(--cream-dim);">Araneae Fabricatus</p>
+          <p class="text-sm leading-relaxed mb-6" style="color: var(--cream-dim);">
+            Master builders of silk networks. Weavers begin with extraordinary infrastructure abilities — they can connect terrain, build resource bridges, and lay communication threads across the board. But they cannot harvest what they build.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Construction</span><span style="color: var(--amber-light);">●●●●○</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Combat</span><span style="color: var(--amber-light);">●●○○○</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Diplomacy</span><span style="color: var(--amber-light);">●●●○○</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stalker -->
+        <div class="species-card stalker p-8 rounded-sm relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-32 h-32 opacity-5">
+            <svg viewBox="0 0 100 100" fill="none"><polygon points="50,5 95,27.5 95,72.5 50,95 5,72.5 5,27.5" fill="#5a7f43"/></svg>
+          </div>
+          <div class="hex-bg w-16 h-16 mb-6 flex items-center justify-center" style="background: linear-gradient(135deg, var(--moss), var(--moss-light));">
+            <i class="bi bi-binoculars-fill text-2xl" style="color: var(--soil);"></i>
+          </div>
+          <div class="section-label mb-2" style="color: var(--moss-light);">Species II</div>
+          <h3 class="font-display text-4xl mb-1" style="color: var(--moss-light);">THE STALKER</h3>
+          <p class="text-xs tracking-widest mb-6 uppercase" style="color: var(--cream-dim);">Mantidae Umbrarum</p>
+          <p class="text-sm leading-relaxed mb-6" style="color: var(--cream-dim);">
+            Silent predators of the undergrowth. Stalkers possess unrivalled scouting and interception powers — they reveal hidden tiles, neutralise threats, and clear the path. But they cannot store what they find.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Scouting</span><span style="color: var(--moss-light);">●●●●●</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Combat</span><span style="color: var(--moss-light);">●●●●○</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Storage</span><span style="color: var(--moss-light);">●○○○○</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Herald -->
+        <div class="species-card herald p-8 rounded-sm relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-32 h-32 opacity-5">
+            <svg viewBox="0 0 100 100" fill="none"><polygon points="50,5 95,27.5 95,72.5 50,95 5,72.5 5,27.5" fill="#c0522a"/></svg>
+          </div>
+          <div class="hex-bg w-16 h-16 mb-6 flex items-center justify-center" style="background: linear-gradient(135deg, var(--rust), var(--rust-light));">
+            <i class="bi bi-megaphone-fill text-2xl" style="color: var(--soil);"></i>
+          </div>
+          <div class="section-label mb-2" style="color: var(--rust-light);">Species III</div>
+          <h3 class="font-display text-4xl mb-1" style="color: var(--rust-light);">THE HERALD</h3>
+          <p class="text-xs tracking-widest mb-6 uppercase" style="color: var(--cream-dim);">Coleoptera Vox</p>
+          <p class="text-sm leading-relaxed mb-6" style="color: var(--cream-dim);">
+            Drummers of the deep soil. Heralds transmit signals across impossible distances, coordinate group actions, and can stockpile resources for any colony. But they cannot move more than one tile alone.
+          </p>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Communication</span><span style="color: var(--rust-light);">●●●●●</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Storage</span><span style="color: var(--rust-light);">●●●●○</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1 uppercase tracking-wider" style="color: var(--cream-dim);">
+                <span>Mobility</span><span style="color: var(--rust-light);">●●○○○</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Key insight callout -->
+      <div class="mt-12 p-8 relative overflow-hidden rounded-sm" style="background: linear-gradient(135deg, rgba(200,134,10,0.08), rgba(44,31,14,0.5)); border: 1px solid rgba(200,134,10,0.15);">
+        <div class="flex gap-4 items-start">
+          <i class="bi bi-lightbulb-fill text-2xl flex-shrink-0 mt-1" style="color: var(--amber-light);"></i>
+          <div>
+            <p class="font-serif text-lg italic" style="color: var(--cream);">"The asymmetry is the point. What one species cannot do, another does perfectly. No single colony can win. No strategy makes sense without the other two."</p>
+            <p class="text-xs tracking-widest uppercase mt-3" style="color: var(--amber);">— Core Design Philosophy</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== HOW IT WORKS ===================== -->
+  <section id="how-it-works" class="py-28 px-6 bark-texture">
+    <div class="max-w-7xl mx-auto">
+      <div class="text-center mb-20">
+        <p class="section-label mb-4 flex items-center justify-center gap-2">
+          <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+          Gameplay Loop
+          <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+        </p>
+        <h2 class="font-display leading-none" style="font-size: clamp(3rem, 7vw, 5.5rem); color: var(--cream);">
+          HOW THE HIVE <span style="color: var(--amber-light);">SURVIVES</span>
+        </h2>
+      </div>
+
+      <!-- Steps -->
+      <div class="relative">
+        <!-- Vertical line connector -->
+        <div class="absolute left-8 top-0 bottom-0 w-px hidden lg:block" style="background: linear-gradient(to bottom, transparent, var(--amber) 20%, var(--amber) 80%, transparent); opacity: 0.2;"></div>
+
+        <div class="space-y-12 lg:space-y-0 lg:grid lg:grid-cols-4 lg:gap-8">
+
+          <div class="relative">
+            <div class="flex lg:flex-col gap-6 items-start">
+              <div class="flex-shrink-0 w-16 h-16 rounded-sm flex items-center justify-center" style="background: rgba(200,134,10,0.15); border: 1px solid rgba(200,134,10,0.3);">
+                <span class="font-display text-2xl" style="color: var(--amber-light);">01</span>
+              </div>
+              <div>
+                <h3 class="font-display text-2xl mb-3" style="color: var(--cream);">SCATTER & ISOLATE</h3>
+                <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">
+                  Each player starts at a separate corner of the procedurally-laid hex board with zero resources. The terrain between you is unmapped, dangerous, and unpredictable.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="relative">
+            <div class="flex lg:flex-col gap-6 items-start">
+              <div class="flex-shrink-0 w-16 h-16 rounded-sm flex items-center justify-center" style="background: rgba(61,90,46,0.15); border: 1px solid rgba(90,127,67,0.3);">
+                <span class="font-display text-2xl" style="color: var(--moss-light);">02</span>
+              </div>
+              <div>
+                <h3 class="font-display text-2xl mb-3" style="color: var(--cream);">EXPLORE & SIGNAL</h3>
+                <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">
+                  Use your unique species abilities to scout terrain, uncover resources, and — critically — send signals to locate the other colonies. Communication is survival.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="relative">
+            <div class="flex lg:flex-col gap-6 items-start">
+              <div class="flex-shrink-0 w-16 h-16 rounded-sm flex items-center justify-center" style="background: rgba(139,58,26,0.15); border: 1px solid rgba(192,82,42,0.3);">
+                <span class="font-display text-2xl" style="color: var(--rust-light);">03</span>
+              </div>
+              <div>
+                <h3 class="font-display text-2xl mb-3" style="color: var(--cream);">CONVERGE & SHARE</h3>
+                <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">
+                  When colonies meet, the real game begins. Share resources, exchange cards, coordinate actions. A Stalker's scouting plus a Weaver's roads plus a Herald's cache = real power.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="relative">
+            <div class="flex lg:flex-col gap-6 items-start">
+              <div class="flex-shrink-0 w-16 h-16 rounded-sm flex items-center justify-center" style="background: rgba(200,134,10,0.25); border: 1px solid rgba(200,134,10,0.5);">
+                <span class="font-display text-2xl" style="color: var(--amber-light);">04</span>
+              </div>
+              <div>
+                <h3 class="font-display text-2xl mb-3" style="color: var(--cream);">COLLECT & WIN</h3>
+                <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">
+                  Every single resource on the board must be collectively acquired. If one colony falls short, everyone loses. Win together, or not at all. This is Hexapod.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game board visual strip -->
+      <div class="mt-20 grid grid-cols-6 lg:grid-cols-12 gap-2">
+        <!-- Hex grid visual decoration -->
+        <script>
+          const hexColors = [
+            'rgba(200,134,10,0.3)', 'rgba(61,90,46,0.3)', 'rgba(44,31,14,0.8)',
+            'rgba(139,58,26,0.3)', 'rgba(44,31,14,0.5)', 'rgba(200,134,10,0.15)',
+            'rgba(61,90,46,0.15)', 'rgba(44,31,14,0.9)', 'rgba(139,58,26,0.15)',
+            'rgba(200,134,10,0.25)', 'rgba(44,31,14,0.7)', 'rgba(61,90,46,0.25)',
+          ];
+        </script>
+        <div class="hex-bg col-span-1 h-16 flex items-center justify-center" style="background: rgba(200,134,10,0.3);"><i class="bi bi-bug-fill text-sm" style="color: var(--amber-light);"></i></div>
+        <div class="hex-bg col-span-1 h-16" style="background: rgba(44,31,14,0.8);"></div>
+        <div class="hex-bg col-span-1 h-16" style="background: rgba(61,90,46,0.25);"></div>
+        <div class="hex-bg col-span-1 h-16" style="background: rgba(139,58,26,0.15);"></div>
+        <div class="hex-bg col-span-1 h-16 flex items-center justify-center" style="background: rgba(61,90,46,0.3);"><i class="bi bi-binoculars-fill text-sm" style="color: var(--moss-light);"></i></div>
+        <div class="hex-bg col-span-1 h-16" style="background: rgba(44,31,14,0.5);"></div>
+        <div class="hex-bg col-span-1 h-16 hidden lg:flex" style="background: rgba(200,134,10,0.15);"></div>
+        <div class="hex-bg col-span-1 h-16 hidden lg:flex" style="background: rgba(44,31,14,0.9);"></div>
+        <div class="hex-bg col-span-1 h-16 hidden lg:flex items-center justify-center" style="background: rgba(139,58,26,0.3);"><i class="bi bi-megaphone-fill text-sm" style="color: var(--rust-light);"></i></div>
+        <div class="hex-bg col-span-1 h-16 hidden lg:flex" style="background: rgba(200,134,10,0.2);"></div>
+        <div class="hex-bg col-span-1 h-16 hidden lg:flex" style="background: rgba(61,90,46,0.2);"></div>
+        <div class="hex-bg col-span-1 h-16 hidden lg:flex" style="background: rgba(44,31,14,0.7);"></div>
+      </div>
+      <p class="text-center text-xs tracking-widest uppercase mt-4" style="color: rgba(245,233,208,0.3);">Procedurally Generated Hex Board — No Two Games Are Alike</p>
+    </div>
+  </section>
+
+  <!-- ===================== FEATURES ===================== -->
+  <section id="features" class="py-28 px-6">
+    <div class="max-w-7xl mx-auto">
+      <div class="lg:flex lg:gap-20 lg:items-start">
+
+        <!-- Left: sticky label -->
+        <div class="lg:w-80 flex-shrink-0 mb-16 lg:mb-0 lg:sticky lg:top-28">
+          <p class="section-label mb-4 flex items-center gap-2">
+            <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+            What Makes It Different
+          </p>
+          <h2 class="font-display leading-none mb-6" style="font-size: clamp(3rem, 5vw, 4rem); color: var(--cream);">BUILT<br/>FOR <span style="color: var(--amber-light);">REAL</span><br/>TEAMWORK</h2>
+          <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">
+            Hexapod isn't cooperative in name only. Every mechanic is engineered to demand genuine collaboration. Solo strategies will fail. Brilliance is only possible together.
+          </p>
+        </div>
+
+        <!-- Right: feature list -->
+        <div class="flex-1 space-y-8">
+
+          <div class="flex gap-6 p-6 rounded-sm transition-all hover:bg-white hover:bg-opacity-5" style="border-bottom: 1px solid rgba(200,134,10,0.1);">
+            <div class="feature-icon-wrap flex-shrink-0">
+              <i class="bi bi-diagram-3-fill text-xl" style="color: var(--amber-light);"></i>
+            </div>
+            <div>
+              <h3 class="font-display text-2xl mb-2" style="color: var(--cream);">DEEP ASYMMETRY</h3>
+              <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">Each species has a completely distinct deck of action cards, resource interactions, and movement rules. Playing as the Weaver feels nothing like playing as the Herald. Three games in one box.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-6 p-6 rounded-sm transition-all hover:bg-white hover:bg-opacity-5" style="border-bottom: 1px solid rgba(200,134,10,0.1);">
+            <div class="feature-icon-wrap flex-shrink-0">
+              <i class="bi bi-shuffle text-xl" style="color: var(--amber-light);"></i>
+            </div>
+            <div>
+              <h3 class="font-display text-2xl mb-2" style="color: var(--cream);">PROCEDURAL BOARD</h3>
+              <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">The hex board is built fresh each session from a tile deck. Resource placement, terrain hazards, and the distance between colonies changes every game. Infinite replayability, zero repetition.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-6 p-6 rounded-sm transition-all hover:bg-white hover:bg-opacity-5" style="border-bottom: 1px solid rgba(200,134,10,0.1);">
+            <div class="feature-icon-wrap flex-shrink-0">
+              <i class="bi bi-clock-history text-xl" style="color: var(--amber-light);"></i>
+            </div>
+            <div>
+              <h3 class="font-display text-2xl mb-2" style="color: var(--cream);">ESCALATING PRESSURE</h3>
+              <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">A shared Season Track ticks forward each round. As the seasons shift, tiles freeze, predators spawn, and resource nodes dry up. Coordination isn't optional — it's urgent. The world doesn't wait.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-6 p-6 rounded-sm transition-all hover:bg-white hover:bg-opacity-5" style="border-bottom: 1px solid rgba(200,134,10,0.1);">
+            <div class="feature-icon-wrap flex-shrink-0">
+              <i class="bi bi-stars text-xl" style="color: var(--amber-light);"></i>
+            </div>
+            <div>
+              <h3 class="font-display text-2xl mb-2" style="color: var(--cream);">PREMIUM COMPONENTS</h3>
+              <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">Custom sculpted meeples for each species. Linen-finish cards with full-bleed illustrated art. Neoprene hex tiles. A hardbound illustrated rulebook. Every component chosen for table presence and tactile pleasure.</p>
+            </div>
+          </div>
+
+          <div class="flex gap-6 p-6 rounded-sm transition-all hover:bg-white hover:bg-opacity-5">
+            <div class="feature-icon-wrap flex-shrink-0">
+              <i class="bi bi-journal-richtext text-xl" style="color: var(--amber-light);"></i>
+            </div>
+            <div>
+              <h3 class="font-display text-2xl mb-2" style="color: var(--cream);">RICH LORE</h3>
+              <p class="text-sm leading-relaxed" style="color: var(--cream-dim);">A fully realised world embedded in the rulebook, card flavour text, and commissioned artwork. The three species have history — and learning that history is part of the joy of playing.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SOCIAL PROOF BAND ===================== -->
+  <section class="py-20 px-6" style="background: linear-gradient(135deg, rgba(44,31,14,0.9), rgba(26,18,8,0.98)); border-top: 1px solid rgba(200,134,10,0.1); border-bottom: 1px solid rgba(200,134,10,0.1);">
+    <div class="max-w-7xl mx-auto">
+      <p class="section-label text-center mb-12 flex items-center justify-center gap-2">
+        <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+        Early Playtest Reactions
+        <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+      </p>
+      <div class="grid md:grid-cols-3 gap-8">
+        <div class="p-6">
+          <div class="flex gap-1 mb-4">
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+          </div>
+          <p class="testimonial-quote mb-6" style="color: var(--cream);">"We argued, laughed, and completely panicked in the final round. Then we pulled it off by one resource. That's the best feeling in gaming."</p>
+          <p class="text-xs tracking-widest uppercase" style="color: var(--amber);">— Playtester, Gen Con Preview</p>
+        </div>
+        <div class="p-6" style="border-left: 1px solid rgba(200,134,10,0.15); border-right: 1px solid rgba(200,134,10,0.15);">
+          <div class="flex gap-1 mb-4">
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+          </div>
+          <p class="testimonial-quote mb-6" style="color: var(--cream);">"I've played hundreds of co-ops. Hexapod is the first one where my species literally cannot do what my friends can. The forced interdependence is genius."</p>
+          <p class="text-xs tracking-widest uppercase" style="color: var(--amber);">— Board Game Blogger, 400+ Reviews</p>
+        </div>
+        <div class="p-6">
+          <div class="flex gap-1 mb-4">
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-fill text-sm" style="color: var(--amber-light);"></i>
+            <i class="bi bi-star-half text-sm" style="color: var(--amber-light);"></i>
+          </div>
+          <p class="testimonial-quote mb-6" style="color: var(--cream);">"Table presence alone would justify backing this. Then you play it and realise it's also a genuinely great design. Rare combination."</p>
+          <p class="text-xs tracking-widest uppercase" style="color: var(--amber);">— Game Cafe Owner, Chicago</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== EDITIONS / PRICING ===================== -->
+  <section id="editions" class="py-28 px-6 mesh-bg">
+    <div class="max-w-7xl mx-auto">
+      <div class="text-center mb-20">
+        <p class="section-label mb-4 flex items-center justify-center gap-2">
+          <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+          Kickstarter Tiers
+          <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+        </p>
+        <h2 class="font-display leading-none" style="font-size: clamp(3rem, 7vw, 5.5rem); color: var(--cream);">
+          PICK YOUR <span style="color: var(--amber-light);">PLEDGE</span>
+        </h2>
+        <p class="font-serif text-lg mt-4" style="color: var(--cream-dim);">Back the campaign and lock in your colony before the campaign ends.</p>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-6">
+
+        <!-- Standard -->
+        <div class="pricing-card p-8 rounded-sm">
+          <p class="section-label mb-4">Tier I</p>
+          <h3 class="font-display text-3xl mb-2" style="color: var(--cream);">COLONY EDITION</h3>
+          <div class="flex items-end gap-2 mb-6">
+            <span class="font-display text-5xl" style="color: var(--amber-light);">$49</span>
+            <span class="text-sm mb-2" style="color: var(--cream-dim);">USD</span>
+          </div>
+          <div class="space-y-3 mb-8">
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--moss-light);"></i>
+              <span>Core game box, all components</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--moss-light);"></i>
+              <span>3 species meeple sets</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--moss-light);"></i>
+              <span>120 illustrated hex tiles</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--moss-light);"></i>
+              <span>Illustrated rulebook</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm opacity-40" style="color: var(--cream-dim);">
+              <i class="bi bi-x-circle flex-shrink-0"></i>
+              <span>Neoprene play mat</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm opacity-40" style="color: var(--cream-dim);">
+              <i class="bi bi-x-circle flex-shrink-0"></i>
+              <span>Expansion packs</span>
+            </div>
+          </div>
+          <a href="#kickstarter" class="btn-outline w-full py-3 rounded-sm flex items-center justify-center gap-2">
+            <i class="bi bi-box-seam"></i>
+            Back This Tier
+          </a>
+        </div>
+
+        <!-- Featured -->
+        <div class="pricing-card featured p-8 rounded-sm relative">
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2">
+            <span class="btn-primary px-4 py-1 text-xs rounded-full">MOST POPULAR</span>
+          </div>
+          <p class="section-label mb-4" style="color: var(--amber);">Tier II</p>
+          <h3 class="font-display text-3xl mb-2" style="color: var(--cream);">HIVE EDITION</h3>
+          <div class="flex items-end gap-2 mb-6">
+            <span class="font-display text-5xl" style="color: var(--amber-light);">$79</span>
+            <span class="text-sm mb-2" style="color: var(--cream-dim);">USD</span>
+          </div>
+          <div class="space-y-3 mb-8">
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--amber-light);"></i>
+              <span>Everything in Colony Edition</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--amber-light);"></i>
+              <span>Neoprene play mat (60×90cm)</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--amber-light);"></i>
+              <span>Premium linen-finish card upgrade</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--amber-light);"></i>
+              <span>Kickstarter exclusive promo tiles (6)</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--amber-light);"></i>
+              <span>Digital art prints (3 species)</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm opacity-40" style="color: var(--cream-dim);">
+              <i class="bi bi-x-circle flex-shrink-0"></i>
+              <span>Expansion packs</span>
+            </div>
+          </div>
+          <a href="#kickstarter" class="btn-primary w-full py-3 rounded-sm flex items-center justify-center gap-2">
+            <i class="bi bi-rocket-takeoff-fill"></i>
+            Back This Tier
+          </a>
+        </div>
+
+        <!-- Collector -->
+        <div class="pricing-card p-8 rounded-sm relative">
+          <p class="section-label mb-4" style="color: var(--rust-light);">Tier III</p>
+          <h3 class="font-display text-3xl mb-2" style="color: var(--cream);">APEX EDITION</h3>
+          <div class="flex items-end gap-2 mb-6">
+            <span class="font-display text-5xl" style="color: var(--amber-light);">$129</span>
+            <span class="text-sm mb-2" style="color: var(--cream-dim);">USD</span>
+          </div>
+          <div class="space-y-3 mb-8">
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--rust-light);"></i>
+              <span>Everything in Hive Edition</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--rust-light);"></i>
+              <span>Expansion Pack #1: The Fourth Horde</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--rust-light);"></i>
+              <span>Custom sculpted resin species minis</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--rust-light);"></i>
+              <span>Deluxe wooden resource tokens</span>
+            </div>
+            <div class="flex items-center gap-3 text-sm" style="color: var(--cream-dim);">
+              <i class="bi bi-check-circle-fill flex-shrink-0" style="color: var(--rust-light);"></i>
+              <span>Backer name in rulebook credits</span>
+            </div>
+          </div>
+          <a href="#kickstarter" class="btn-outline w-full py-3 rounded-sm flex items-center justify-center gap-2" style="border-color: rgba(192,82,42,0.4); color: var(--rust-light);">
+            <i class="bi bi-gem"></i>
+            Back This Tier
+          </a>
+        </div>
+
+      </div>
+
+      <p class="text-center text-xs mt-8 tracking-wide" style="color: rgba(245,233,208,0.3);">
+        <i class="bi bi-shield-check mr-1"></i>
+        Kickstarter guarantees a full refund if the project doesn't reach its funding goal. Your pledge is protected.
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================== KICKSTARTER CTA ===================== -->
+  <section id="kickstarter" class="py-28 px-6 relative overflow-hidden">
+    <!-- Background geometric -->
+    <div class="absolute inset-0 pointer-events-none">
+      <div class="absolute" style="top:-100px;right:-100px;width:500px;height:500px;background:radial-gradient(circle, rgba(200,134,10,0.1) 0%, transparent 65%);"></div>
+      <div class="absolute" style="bottom:-100px;left:-100px;width:400px;height:400px;background:radial-gradient(circle, rgba(61,90,46,0.1) 0%, transparent 65%);"></div>
+    </div>
+
+    <div class="max-w-4xl mx-auto text-center relative z-10">
+      <p class="section-label mb-6 flex items-center justify-center gap-2">
+        <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+        Live on Kickstarter Now
+        <span class="inline-block w-8 h-px" style="background: var(--amber);"></span>
+      </p>
+
+      <h2 class="font-display leading-none mb-6" style="font-size: clamp(3.5rem, 9vw, 7rem); color: var(--cream);">
+        THE COLONIES<br/>NEED <span style="color: var(--amber-light);">YOU</span>
+      </h2>
+
+      <p class="font-serif text-xl leading-relaxed mb-12" style="color: var(--cream-dim); max-width: 600px; margin-left: auto; margin-right: auto;">
+        Hexapod is live and funding right now. Every backer makes the game a reality. Join the hive — and shape what this game becomes.
+      </p>
+
+      <!-- Funding progress -->
+      <div class="mb-10 p-8 rounded-sm" style="background: rgba(44,31,14,0.7); border: 1px solid rgba(200,134,10,0.2);">
+        <div class="grid grid-cols-3 gap-4 mb-6">
+          <div>
+            <p class="font-display text-4xl" style="color: var(--amber-light);" id="funded-pct">342%</p>
+            <p class="text-xs tracking-widest uppercase mt-1" style="color: var(--cream-dim);">Funded</p>
+          </div>
+          <div>
+            <p class="font-display text-4xl" style="color: var(--amber-light);">2,847</p>
+            <p class="text-xs tracking-widest uppercase mt-1" style="color: var(--cream-dim);">Backers</p>
+          </div>
+          <div>
+            <p class="font-display text-4xl" style="color: var(--amber-light);" id="countdown">14</p>
+            <p class="text-xs tracking-widest uppercase mt-1" style="color: var(--cream-dim);">Days Left</p>
+          </div>
+        </div>
+        <div style="background: rgba(245,233,208,0.1); height:6px; border-radius:3px; overflow:hidden;">
+          <div class="progress-bar-fill" id="progress-fill" style="width:0%;"></div>
+        </div>
+        <p class="text-xs mt-2 text-right tracking-wide" style="color: rgba(245,233,208,0.4);">Goal: $15,000 · Raised: $51,300</p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-4 justify-center">
+        <a href="#editions" class="btn-primary px-10 py-4 rounded-sm flex items-center justify-center gap-2 text-base">
+          <i class="bi bi-rocket-takeoff-fill"></i>
+          Back the Campaign Now
+        </a>
+        <a href="#" class="btn-outline px-10 py-4 rounded-sm flex items-center justify-center gap-2 text-base">
+          <i class="bi bi-bell-fill"></i>
+          Set a Reminder
+        </a>
+      </div>
+
+      <p class="text-xs mt-6 tracking-wide" style="color: rgba(245,233,208,0.3);">
+        <i class="bi bi-people-fill mr-1"></i>
+        Join 2,847 backers already supporting Hexapod from 48 countries
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================== WHERE TO PLAY ===================== -->
+  <section class="py-20 px-6 bark-texture">
+    <div class="max-w-7xl mx-auto">
+      <div class="grid lg:grid-cols-2 gap-16 items-center">
+        <div>
+          <p class="section-label mb-4">Find Hexapod IRL</p>
+          <h2 class="font-display leading-none mb-6" style="font-size: clamp(2.5rem, 5vw, 4rem); color: var(--cream);">PLAY BEFORE<br/>YOU <span class="underline-amber">BACK</span></h2>
+          <p class="text-sm leading-relaxed mb-8" style="color: var(--cream-dim);">
+            Can't wait to get your hands on the components? We're running demo sessions and in-person events across major board game conventions and select game cafes all year.
+          </p>
+          <div class="space-y-4">
+            <div class="flex items-center gap-4 p-4 rounded-sm" style="background: rgba(44,31,14,0.5);">
+              <i class="bi bi-geo-alt-fill text-xl flex-shrink-0" style="color: var(--amber-light);"></i>
+              <div>
+                <p class="font-semibold text-sm" style="color: var(--cream);">Gen Con, Indianapolis</p>
+                <p class="text-xs" style="color: var(--cream-dim);">Hall A · Booth 2247 · Demo every 2 hours</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-4 p-4 rounded-sm" style="background: rgba(44,31,14,0.5);">
+              <i class="bi bi-geo-alt-fill text-xl flex-shrink-0" style="color: var(--amber-light);"></i>
+              <div>
+                <p class="font-semibold text-sm" style="color: var(--cream);">Essen Spiel, Germany</p>
+                <p class="text-xs" style="color: var(--cream-dim);">Hall 3 · Indie Section · October</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-4 p-4 rounded-sm" style="background: rgba(44,31,14,0.5);">
+              <i class="bi bi-geo-alt-fill text-xl flex-shrink-0" style="color: var(--amber-light);"></i>
+              <div>
+                <p class="font-semibold text-sm" style="color: var(--cream);">Board Game Cafes Nationwide</p>
+                <p class="text-xs" style="color: var(--cream-dim);">12 partner venues · Ask your local cafe</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="p-8 rounded-sm" style="background: linear-gradient(135deg, rgba(200,134,10,0.1), rgba(44,31,14,0.8)); border: 1px solid rgba(200,134,10,0.2);">
+            <h3 class="font-display text-3xl mb-6" style="color: var(--cream);">STAY IN THE LOOP</h3>
+            <p class="text-sm mb-6" style="color: var(--cream-dim);">Get development updates, playtest invites, and exclusive previews before the Kickstarter closes.</p>
+            <form id="email-form" class="space-y-4" onsubmit="handleSignup(event)">
+              <input
+                type="text"
+                placeholder="Your name"
+                class="w-full px-4 py-3 rounded-sm text-sm outline-none"
+                style="background: rgba(26,18,8,0.8); border: 1px solid rgba(200,134,10,0.2); color: var(--cream);"
+              />
+              <input
+                type="email"
+                placeholder="Your email address"
+                required
+                class="w-full px-4 py-3 rounded-sm text-sm outline-none"
+                style="background: rgba(26,18,8,0.8); border: 1px solid rgba(200,134,10,0.2); color: var(--cream);"
+              />
+              <select class="w-full px-4 py-3 rounded-sm text-sm outline-none" style="background: rgba(26,18,8,0.8); border: 1px solid rgba(200,134,10,0.2); color: var(--cream-dim);">
+                <option>I'm primarily interested in...</option>
+                <option style="background: var(--bark);">The Weaver species</option>
+                <option style="background: var(--bark);">The Stalker species</option>
+                <option style="background: var(--bark);">The Herald species</option>
+                <option style="background: var(--bark);">All species equally</option>
+              </select>
+              <button type="submit" class="btn-primary w-full py-3 rounded-sm flex items-center justify-center gap-2">
+                <i class="bi bi-envelope-fill"></i>
+                Join the Colony
+              </button>
+            </form>
+            <p id="signup-success" class="hidden text-center font-serif italic mt-4" style="color: var(--moss-light);">
+              <i class="bi bi-check-circle-fill mr-2"></i>
+              Welcome to the hive. You'll hear from us soon.
+            </p>
+            <p class="text-xs mt-4 text-center" style="color: rgba(245,233,208,0.3);">No spam. Unsubscribe anytime. We're as annoyed by bad emails as you are.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== FOOTER ===================== -->
+  <footer class="py-16 px-6" style="background: var(--soil); border-top: 1px solid rgba(200,134,10,0.1);">
+    <div class="max-w-7xl mx-auto">
+      <div class="grid md:grid-cols-4 gap-12 mb-12">
+
+        <!-- Brand -->
+        <div class="md:col-span-2">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="hexagon-tile w-8 h-8" style="background: linear-gradient(135deg, var(--amber), var(--amber-light)); clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);">
+              <i class="bi bi-hexagon-fill text-xs" style="color: var(--soil);"></i>
+            </div>
+            <span class="font-display text-2xl tracking-widest" style="color: var(--amber-light);">HEXAPOD</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-6 max-w-sm" style="color: var(--cream-dim);">
+            A fully cooperative board game for three players. Built on the belief that the best games demand real teamwork — not just the illusion of it.
+          </p>
+          <div class="flex gap-4">
+            <a href="#" class="w-9 h-9 rounded-sm flex items-center justify-center transition-colors hover:bg-white hover:bg-opacity-10" style="background: rgba(255,255,255,0.05);">
+              <i class="bi bi-twitter-x text-sm" style="color: var(--cream-dim);"></i>
+            </a>
+            <a href="#" class="w-9 h-9 rounded-sm flex items-center justify-center transition-colors hover:bg-white hover:bg-opacity-10" style="background: rgba(255,255,255,0.05);">
+              <i class="bi bi-instagram text-sm" style="color: var(--cream-dim);"></i>
+            </a>
+            <a href="#" class="w-9 h-9 rounded-sm flex items-center justify-center transition-colors hover:bg-white hover:bg-opacity-10" style="background: rgba(255,255,255,0.05);">
+              <i class="bi bi-discord text-sm" style="color: var(--cream-dim);"></i>
+            </a>
+            <a href="#" class="w-9 h-9 rounded-sm flex items-center justify-center transition-colors hover:bg-white hover:bg-opacity-10" style="background: rgba(255,255,255,0.05);">
+              <i class="bi bi-reddit text-sm" style="color: var(--cream-dim);"></i>
+            </a>
+          </div>
+        </div>
+
+        <!-- Links -->
+        <div>
+          <h4 class="font-display text-lg mb-4 tracking-widest" style="color: var(--amber-light);">GAME</h4>
+          <ul class="space-y-2">
+            <li><a href="#species" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">The Three Species</a></li>
+            <li><a href="#how-it-works" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">How to Play</a></li>
+            <li><a href="#features" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Components & Art</a></li>
+            <li><a href="#" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Download Rulebook</a></li>
+            <li><a href="#" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">BoardGameGeek Page</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="font-display text-lg mb-4 tracking-widest" style="color: var(--amber-light);">COMMUNITY</h4>
+          <ul class="space-y-2">
+            <li><a href="#kickstarter" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Kickstarter Campaign</a></li>
+            <li><a href="#" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Press & Media Kit</a></li>
+            <li><a href="#" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Convention Schedule</a></li>
+            <li><a href="#" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Retail Partners</a></li>
+            <li><a href="#" class="text-sm hover:text-amber-400 transition-colors" style="color: var(--cream-dim);">Contact Us</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-8 flex flex-col md:flex-row items-center justify-between gap-4" style="border-top: 1px solid rgba(200,134,10,0.1);">
+        <p class="text-xs" style="color: rgba(245,233,208,0.3);">© 2025 Hexapod Games. All rights reserved. Three colonies. One victory.</p>
+        <div class="flex gap-6">
+          <a href="#" class="text-xs hover:opacity-100 opacity-40 transition-opacity" style="color: var(--cream-dim);">Privacy Policy</a>
+          <a href="#" class="text-xs hover:opacity-100 opacity-40 transition-opacity" style="color: var(--cream-dim);">Terms of Use</a>
+          <a href="#" class="text-xs hover:opacity-100 opacity-40 transition-opacity" style="color: var(--cream-dim);">Shipping Policy</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Mobile menu toggle
+    document.getElementById('mobile-menu-btn').addEventListener('click', function() {
+      const menu = document.getElementById('mobile-menu');
+      const icon = this.querySelector('i');
+      if (menu.classList.contains('hidden')) {
+        menu.classList.remove('hidden');
+        icon.classList.replace('bi-list', 'bi-x-lg');
+      } else {
+        menu.classList.add('hidden');
+        icon.classList.replace('bi-x-lg', 'bi-list');
+      }
+    });
+
+    // Close mobile menu on link click
+    document.querySelectorAll('#mobile-menu a').forEach(link => {
+      link.addEventListener('click', () => {
+        document.getElementById('mobile-menu').classList.add('hidden');
+        document.getElementById('mobile-menu-btn').querySelector('i').classList.replace('bi-x-lg', 'bi-list');
+      });
+    });
+
+    // Progress bar animation on scroll
+    const progressFill = document.getElementById('progress-fill');
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          setTimeout(() => {
+            progressFill.style.width = '100%';
+          }, 300);
+        }
+      });
+    }, { threshold: 0.3 });
+    if (progressFill) observer.observe(progressFill);
+
+    // Email signup
+    function handleSignup(e) {
+      e.preventDefault();
+      const form = document.getElementById('email-form');
+      const success = document.getElementById('signup-success');
+      form.style.display = 'none';
+      success.classList.remove('hidden');
+    }
+
+    // Animate in sections on scroll
+    const animateEls = document.querySelectorAll('.animate-in');
+    const scrollObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.style.animationPlayState = 'running';
+        }
+      });
+    }, { threshold: 0.1 });
+
+    animateEls.forEach(el => {
+      el.style.animationPlayState = 'paused';
+      scrollObserver.observe(el);
+    });
+
+    // Smooth scroll for anchor links
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', function(e) {
+        const href = this.getAttribute('href');
+        if (href === '#') return;
+        e.preventDefault();
+        const target = document.querySelector(href);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    // Countdown ticker (just decorative)
+    let days = 14;
+    setInterval(() => {
+      const el = document.getElementById('countdown');
+      if (el) el.textContent = days;
+    }, 1000);
+
+    // Reveal section labels on scroll
+    const sectionEls = document.querySelectorAll('.species-card, .pricing-card');
+    const cardObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry, i) => {
+        if (entry.isIntersecting) {
+          entry.target.style.opacity = '1';
+          entry.target.style.transform = 'translateY(0)';
+        }
+      });
+    }, { threshold: 0.1 });
+
+    sectionEls.forEach(el => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(20px)';
+      el.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+      cardObserver.observe(el);
+    });
+  </script>
+</body>
+</html>
